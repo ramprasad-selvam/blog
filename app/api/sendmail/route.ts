@@ -67,21 +67,17 @@ export async function POST(req: Request) {
 
         // Send the email
         await transporter.sendMail({
-          from: `"DevBox Forms" <${process.env.SMTP_USER}>`,
+          from: `"DevBox" <${process.env.SMTP_USER}>`,
           to: toAddresses,
           replyTo: `"${name}" <${email}>`,
-          subject: `DevBox: Message from ${name}`,
+          subject: `Message from ${name}`,
           html: `
-            <div style="font-family: sans-serif; max-width: 600px; color: #111; padding: 25px; border: 1px solid #eee; border-radius: 16px; background-color: #ffffff;">
-              <h2 style="color: #2563eb; margin-top: 0; font-size: 20px; border-bottom: 1px solid #f0f0f0; padding-bottom: 10px;">New Inquiry Received</h2>
-              <div style="margin: 20px 0;">
-                <p style="font-size: 15px; line-height: 1.6; color: #333; white-space: pre-wrap; background: #f9f9f9; padding: 15px; border-radius: 8px;">${actualMessage}</p>
-              </div>
-              <div style="margin-top: 25px; font-size: 13px; border-top: 1px solid #f0f0f0; padding-top: 15px;">
-                <p style="margin: 2px 0;"><strong>Sender:</strong> ${name}</p>
-                <p style="margin: 2px 0;"><strong>Contact:</strong> <a href="mailto:${email}" style="color: #2563eb; text-decoration: none;">${email}</a></p>
-                <p style="margin: 2px 0;"><strong>Attachments:</strong> ${currentFiles.length} file(s)</p>
-              </div>
+            <div style="font-family: Arial, sans-serif; max-width: 560px; color: #111; padding: 20px; border: 1px solid #e5e7eb; border-radius: 10px;">
+              <p style="font-size: 14px; line-height: 1.5; background: #f8fafc; padding: 12px; border-radius: 6px; white-space: pre-wrap;">${actualMessage}</p>
+              <p style="font-size: 13px; color: #4b5563; margin: 16px 0 0;">
+                <strong>From:</strong> ${name} (<a href="mailto:${email}" style="color: #2563eb;">${email}</a>)<br>
+                <strong>Sent:</strong> ${new Date().toLocaleString()}
+              </p>
             </div>
           `,
           attachments,
