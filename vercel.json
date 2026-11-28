@@ -1,8 +1,11 @@
 {
-  "crons": [
-    {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "metal-prices": {
+      "schedule": "0 17 * * *",
+      "timezone": "Asia/Kolkata",
       "path": "/api/cron/metal-prices",
-      "schedule": "30 11 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
