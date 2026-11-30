@@ -14,6 +14,19 @@ import {
   AlertCircle 
 } from "lucide-react";
 
+function sanitizeFileName(name: string): string {
+  const cleanName = name
+    .replace(/[\\/]/g, "_")
+    .replace(/[<>:"|?*\u0000-\u001F]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/g, "")
+    .slice(0, 255);
+
+  if (!cleanName) return "file";
+  return cleanName.startsWith(".") ? `file${cleanName}` : cleanName;
+}
+
 export default function ContactPage() {
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [files, setFiles] = useState<File[]>([]);
@@ -49,8 +62,18 @@ export default function ContactPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const selectedFiles = Array.from(e.target.files);
-      setFiles(prev => [...prev, ...selectedFiles]);
+      setFiles(prev => {
+        const existing = new Set(prev.map(file => `${file.name}:${file.size}:${file.lastModified}`));
+        return [
+          ...prev,
+          ...selectedFiles.filter(file =>
+            !existing.has(`${file.name}:${file.size}:${file.lastModified}`)
+          ),
+        ];
+      });
     }
+
+    e.target.value = "";
   };
 
   const removeFile = (index: number) => {
@@ -74,12 +97,15 @@ export default function ContactPage() {
       const fileUrls: string[] = [];
       if (files.length > 0) {
         setStatus("Uploading assets...");
-        const uploadPromises = files.map(file =>
-          upload(file.name, file, {
+        const uploadPromises = files.map(file => {
+          const safeName = sanitizeFileName(file.name);
+          const uniqueName = `${crypto.randomUUID()}-${safeName}`;
+
+          return upload(uniqueName, file, {
             access: "public",
             handleUploadUrl: "/api/upload",
-          })
-        );
+          });
+        });
         const uploadedBlobs = await Promise.all(uploadPromises);
         fileUrls.push(...uploadedBlobs.map(blob => blob.url));
       }
