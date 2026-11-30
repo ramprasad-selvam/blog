@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       );
     `;
 
-    revalidateTag('precious-metals-data', 'page' as any);
+    revalidateTag('precious-metals-data', 'max');
     console.log("Cache tag 'precious-metals-data' evicted successfully.");
 
     try {
