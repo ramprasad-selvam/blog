@@ -5,10 +5,10 @@ import { revalidateTag } from 'next/cache';
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
   
-  // if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-  //   console.error("Auth mismatch. Check your CRON_SECRET.");
-  //   return new NextResponse('Unauthorized', { status: 401 });
-  // }
+  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    console.error("Auth mismatch. Check your CRON_SECRET.");
+    return new NextResponse('Unauthorized', { status: 401 });
+  }
 
   try {
     const response = await fetch('https://ramprasadselvam.vercel.app/api/metal');
