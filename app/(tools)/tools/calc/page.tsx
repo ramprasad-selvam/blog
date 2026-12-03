@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { Fragment } from "react";
 import { 
   Calculator, Percent, Calendar, Banknote, 
   Zap, PieChart
@@ -26,49 +27,73 @@ export default function LoanSolver() {
     solvingFor: ""
   });
 
+  const [schedule, setSchedule] = useState<Array<{
+    month: number;
+    principal: number;
+    interest: number;
+    balance: number;
+  }>>([]);
+
   useEffect(() => {
     const P = parseFloat(values.amount);
     const N = parseFloat(values.tenure);
-    if (!P || !N) return;
+    if (!P || !N) {
+      setStats({ totalInterest: 0, totalPayment: 0, principalPercent: 0, solvingFor: "" });
+      setSchedule([]);
+      return;
+    }
 
-    // AUTO-POPULATE LOGIC
-    // If user is typing Rate, we solve for EMI.
-    // If user is typing EMI, we solve for Rate.
-    
+    let monthlyRate = 0;
+    let monthlyEMI = 0;
+
+    // If the annual rate was entered, calculate EMI and the amortization schedule.
     if (lastChanged.current === "rate" && values.rate) {
-      const r = parseFloat(values.rate) / 12 / 100;
-      if (r > 0) {
-        const solvedEMI = P * r * Math.pow(1 + r, N) / (Math.pow(1 + r, N) - 1);
-        
-        // Update EMI state without triggering lastChanged update
-        setValues(prev => ({ ...prev, emi: solvedEMI.toFixed(2) }));
-        
-        const totalPayment = solvedEMI * N;
+      monthlyRate = parseFloat(values.rate) / 12 / 100;
+      if (monthlyRate >= 0) {
+        monthlyEMI = monthlyRate === 0
+          ? P / N
+          : P * monthlyRate * Math.pow(1 + monthlyRate, N) / (Math.pow(1 + monthlyRate, N) - 1);
+
+        setValues(prev => {
+          const next = monthlyEMI.toFixed(2);
+          return prev.emi === next ? prev : { ...prev, emi: next };
+        });
+
         setStats({
-          totalPayment,
-          totalInterest: totalPayment - P,
-          principalPercent: (P / totalPayment) * 100,
+          totalPayment: monthlyEMI * N,
+          totalInterest: monthlyEMI * N - P,
+          principalPercent: (P / (monthlyEMI * N)) * 100,
           solvingFor: "EMI"
         });
       }
-    } 
-    
+    }
+
+    // If EMI was entered, solve for the annual interest rate.
     else if (lastChanged.current === "emi" && values.emi) {
-      const E = parseFloat(values.emi);
-      if (E > 0) {
-        // Newton-Raphson to find Rate
-        let r = E / P; 
-        for (let i = 0; i < 20; i++) {
-          let t1 = Math.pow(1 + r, N);
-          let t2 = Math.pow(1 + r, N - 1);
-          r = r - (P * r * t1 - E * (t1 - 1)) / (P * (t1 + r * N * t2) - E * N * t2);
+      monthlyEMI = parseFloat(values.emi);
+      if (monthlyEMI > 0) {
+        let low = 0;
+        let high = 1;
+
+        if (monthlyEMI >= P / N) {
+          for (let i = 0; i < 100; i++) {
+            const mid = (low + high) / 2;
+            const growth = Math.pow(1 + mid, N);
+            const emiAtMid = mid === 0 ? P / N : P * mid * growth / (growth - 1);
+
+            if (emiAtMid > monthlyEMI) high = mid;
+            else low = mid;
+          }
+          monthlyRate = (low + high) / 2;
         }
-        const solvedRate = r * 12 * 100;
-        
-        // Update Rate state without triggering lastChanged update
-        setValues(prev => ({ ...prev, rate: solvedRate.toFixed(2) }));
-        
-        const totalPayment = E * N;
+
+        const solvedRate = monthlyRate * 12 * 100;
+        setValues(prev => {
+          const next = solvedRate.toFixed(2);
+          return prev.rate === next ? prev : { ...prev, rate: next };
+        });
+
+        const totalPayment = monthlyEMI * N;
         setStats({
           totalPayment,
           totalInterest: totalPayment - P,
@@ -77,6 +102,28 @@ export default function LoanSolver() {
         });
       }
     }
+
+    if (monthlyEMI <= 0) {
+      setSchedule([]);
+      return;
+    }
+
+    const rows: Array<{ month: number; principal: number; interest: number; balance: number }> = [];
+    let balance = P;
+
+    for (let month = 1; month <= N; month++) {
+      const interest = balance * monthlyRate;
+      let principal = monthlyEMI - interest;
+
+      if (month === N || principal > balance) principal = balance;
+
+      balance = Math.max(0, balance - principal);
+      rows.push({ month, principal, interest, balance });
+
+      if (balance === 0) break;
+    }
+
+    setSchedule(rows);
   }, [values.amount, values.tenure, values.rate, values.emi]);
 
   const handleManualInput = (field: "amount" | "tenure" | "rate" | "emi", val: string) => {
@@ -168,6 +215,70 @@ export default function LoanSolver() {
               </div>
             </div>
           </div>
+
+          {/* Amortization Schedule Table */}
+          {schedule.length > 0 && (
+            <div className="space-y-6 rounded-3xl border border-white/10 bg-zinc-900/25 p-5 sm:p-8">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                  Amortization Schedule
+                </span>
+                <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-600">
+                  {schedule.length} Months
+                </span>
+              </div>
+
+              {Array.from({ length: Math.ceil(schedule.length / 12) }, (_, yearIndex) => {
+                const yearRows = schedule.slice(yearIndex * 12, (yearIndex + 1) * 12);
+                const yearlyPrincipal = yearRows.reduce((sum, row) => sum + row.principal, 0);
+                const yearlyInterest = yearRows.reduce((sum, row) => sum + row.interest, 0);
+
+                return (
+                  <div key={yearIndex} className="overflow-hidden rounded-2xl border border-white/5">
+                    <div className="border-b border-white/10 bg-zinc-900/80 px-4 py-3">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-blue-400">
+                        Year {yearIndex + 1}
+                      </span>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[520px] border-collapse text-sm">
+                        <thead className="bg-zinc-900">
+                          <tr className="border-b border-white/10 text-[9px] font-black uppercase tracking-widest text-zinc-500">
+                            <th className="px-4 py-3 text-left">Month</th>
+                            <th className="px-4 py-3 text-right">Principal (₹)</th>
+                            <th className="px-4 py-3 text-right">Interest (₹)</th>
+                            <th className="px-4 py-3 text-right">Balance (₹)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {yearRows.map((row, index) => (
+                            <tr
+                              key={row.month}
+                              className={`border-b border-white/[0.04] ${index % 2 === 0 ? "bg-white/[0.015]" : ""}`}
+                            >
+                              <td className="px-4 py-3 font-mono text-zinc-300">{row.month}</td>
+                              <td className="px-4 py-3 text-right font-mono text-emerald-400">{formatINR(row.principal)}</td>
+                              <td className="px-4 py-3 text-right font-mono text-orange-400">{formatINR(row.interest)}</td>
+                              <td className="px-4 py-3 text-right font-mono text-zinc-200">{formatINR(row.balance)}</td>
+                            </tr>
+                          ))}
+                          <tr className="bg-blue-500/[0.06]">
+                            <td className="px-4 py-3 font-black text-blue-300">
+                              Year {yearIndex + 1}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-400">{formatINR(yearlyPrincipal)}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-orange-400">{formatINR(yearlyInterest)}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-zinc-100">{formatINR(yearRows[yearRows.length - 1].balance)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>
